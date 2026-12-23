@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Autoripper</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0b0d10;
+    --panel: #14171c;
+    --text: #e8eaed;
+    --muted: #8a919c;
+    --red: #ff3b3b;
+    --amber: #ffb03b;
+    --green: #35d47a;
+    --grey: #3a3f47;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at 50% -10%, #1a1f26, var(--bg) 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 40px 20px;
+  }
+  h1 {
+    text-align: center;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    text-align: center;
+    color: var(--muted);
+    margin-bottom: 40px;
+    font-size: 14px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 24px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  .card {
+    background: var(--panel);
+    border-radius: 16px;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    border: 1px solid #22262d;
+  }
+  .orb-wrap {
+    position: relative;
+    width: 160px;
+    height: 160px;
+    margin-bottom: 18px;
+  }
+  .orb-ring {
+    width: 160px;
+    height: 160px;
+    border-radius: 50%;
+    background: conic-gradient(var(--ring-color, var(--grey)) calc(var(--pct, 0) * 1%), #22262d 0);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.4s ease;
+  }
+  .orb {
+    width: 128px;
+    height: 128px;
+    border-radius: 50%;
+    background: var(--orb-color, var(--grey));
+    box-shadow: 0 0 30px 4px var(--glow-color, transparent);
+    transition: background 0.5s ease, box-shadow 0.5s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: 700;
+  }
+  .orb.pulse { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.045); }
+  }
+  .drive-label { font-size: 18px; font-weight: 600; margin-bottom: 2px; }
+  .drive-model { font-size: 12px; color: var(--muted); margin-bottom: 14px; text-align: center; }
+  .state-text {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .message {
+    font-size: 13px;
+    color: var(--muted);
+    text-align: center;
+    min-height: 34px;
+    word-break: break-word;
+  }
+  .caps {
+    display: flex;
+    gap: 6px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .badge {
+    font-size: 10px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #1e232b;
+    color: var(--muted);
+    border: 1px solid #2a303a;
+  }
+  .badge.on { color: #cfe; border-color: #2a4; }
+  .simbar {
+    max-width: 1100px;
+    margin: 30px auto 0;
+    text-align: center;
+  }
+  .simbar button {
+    background: #1e232b;
+    color: var(--text);
+    border: 1px solid #2a303a;
+    padding: 8px 16px;
+    border-radius: 8px;
+    margin: 0 6px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  .simbar button:hover { background: #262c35; }
+  .simnote { color: var(--amber); font-size: 12px; margin-top: 10px; }
+</style>
+</head>
+<body>
+  <h1>Autoripper</h1>
+  <div class="subtitle" id="subtitle">Connecting…</div>
+  <div class="grid" id="grid"></div>
+  <div class="simbar" id="simbar" style="display:none"></div>
+
+<script>
+const grid = document.getElementById('grid');
+const subtitle = document.getElementById('subtitle');
+const simbar = document.getElementById('simbar');
+let simulate = false;
+
+const STATE_META = {
+  idle:        { orb: 'var(--grey)', ring: 'var(--grey)', glow: 'transparent', label: 'Idle',        pulse: false },
+  identifying: { orb: 'var(--amber)', ring: 'var(--amber)', glow: '#ffb03b55', label: 'Identifying',  pulse: true },
+  ripping:     { orb: 'var(--red)',  ring: 'var(--red)',  glow: '#ff3b3b66', label: 'DO NOT REMOVE', pulse: true },
+  done:        { orb: 'var(--green)', ring: 'var(--green)', glow: '#35d47a66', label: 'Safe to swap', pulse: false },
+  error:       { orb: 'var(--red)',  ring: 'var(--amber)', glow: '#ff3b3b66', label: 'Error',        pulse: true },
+};
+
+function render(data) {
+  grid.innerHTML = '';
+  for (const d of data.drives) {
+    const meta = STATE_META[d.state] || STATE_META.idle;
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="orb-wrap">
+        <div class="orb-ring" style="--pct:${d.percent || 0}; --ring-color:${meta.ring}">
+          <div class="orb ${meta.pulse ? 'pulse' : ''}" style="--orb-color:${meta.orb}; --glow-color:${meta.glow}"></div>
+        </div>
+      </div>
+      <div class="drive-label">${d.label || d.device}</div>
+      <div class="drive-model">${d.device} — ${d.capabilities?.model || 'unknown'}</div>
+      <div class="state-text" style="color:${meta.orb}">${meta.label}${d.state === 'ripping' ? ' · ' + (d.percent || 0) + '%' : ''}</div>
+      <div class="message">${d.message || ''}</div>
+      <div class="caps">
+        <span class="badge ${d.capabilities?.supportsBD ? 'on' : ''}">Blu-ray${d.capabilities?.supportsBD ? ' ✓' : ''}</span>
+        <span class="badge ${d.capabilities?.supportsDVD ? 'on' : ''}">DVD${d.capabilities?.supportsDVD ? ' ✓' : ''}</span>
+        <span class="badge ${d.capabilities?.supportsCD ? 'on' : ''}">CD${d.capabilities?.supportsCD ? ' ✓' : ''}</span>
+      </div>
+    `;
+    grid.appendChild(card);
+
+    if (simulate) {
+      const row = document.createElement('div');
+      row.style.marginTop = '6px';
+      const insert = document.createElement('button');
+      insert.textContent = `Insert disc → ${d.device}`;
+      insert.onclick = () => fetch(`/api/simulate/insert?device=${encodeURIComponent(d.device)}`, { method: 'POST' });
+      const eject = document.createElement('button');
+      eject.textContent = `Eject → ${d.device}`;
+      eject.onclick = () => fetch(`/api/simulate/eject?device=${encodeURIComponent(d.device)}`, { method: 'POST' });
+      row.appendChild(insert);
+      row.appendChild(eject);
+      simbar.appendChild(row);
+    }
+  }
+}
+
+fetch('/api/config').then(r => r.json()).then(cfg => {
+  simulate = cfg.simulate;
+  subtitle.textContent = simulate
+    ? 'SIMULATE MODE — no real drive required, use the buttons below'
+    : `Staging output: ${cfg.stagingDir}`;
+  if (simulate) simbar.style.display = 'block';
+});
+
+const es = new EventSource('/events');
+es.onmessage = (e) => {
+  simbar.innerHTML = '';
+  render(JSON.parse(e.data));
+};
+es.onerror = () => { subtitle.textContent = 'Connection lost, retrying…'; };
+</script>
+</body>
+</html>

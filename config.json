@@ -1,0 +1,16 @@
+{
+  "port": 7878,
+  "pollIntervalMs": 3000,
+  "stagingDir": "/home/thorn/media-staging",
+  "drives": [
+    { "device": "/dev/sr0", "label": "Drive 1" }
+  ],
+  "audio": {
+    "outputFormat": "flac"
+  },
+  "video": {
+    "minTitleLengthSeconds": 300,
+    "ripAllTitles": false
+  },
+  "simulate": false
+}
